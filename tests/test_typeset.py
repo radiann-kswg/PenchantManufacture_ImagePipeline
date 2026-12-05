@@ -3,10 +3,22 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fontTools import ttLib
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from typeset import U, Font, layout, parse, render, to_png  # noqa: E402
+from typeset import (  # noqa: E402
+    FONT_PATH,
+    U,
+    Font,
+    layout,
+    parse,
+    render,
+    to_png,
+)
 
 FONT = Font()
 
@@ -69,25 +81,48 @@ def test_missing_glyph_raises() -> None:
 def test_zero_numeral_variant() -> None:
     num = Font(zero="numeral")
     assert FONT.zero == "standard" and num.zero == "numeral"
-    # 本家のバリアント OTF との差は 0 ⁰ ₀ の輪郭と advance だけ（標準 455/243/239 → numeral 456/258/258）
     assert [FONT.glyph(c).w for c in "0⁰₀"] == [455, 243, 239]
     assert [num.glyph(c).w for c in "0⁰₀"] == [456, 258, 258]
     for c, g in (("0", "zero"), ("⁰", "zerosuperior"), ("₀", "zeroinferior")):
         assert num.name(c) == FONT.name(c) == g and num.path(g) != FONT.path(g)
-        assert num.glyph(c).items == [("path", num.path(g))]     # 描画も別字形のアウトライン
-    for c in "1a⁵₅OÅ":                                           # ほかの字は一切変わらない
-        assert num.glyph(c).w == FONT.glyph(c).w and num.glyph(c).items == FONT.glyph(c).items
-    assert num.kern == FONT.kern and (num.rule, num.axis) == (FONT.rule, FONT.axis)
-    # 上付き・下付きの実グリフ置換も numeral 形になる（0 だけ切り替わって ⁰ が標準のまま、を起こさない）
-    sup = layout(num, parse("x^0")).items[0][3].items[1][3].items[0][3]
-    sub = layout(num, parse("x_0")).items[0][3].items[1][3].items[0][3]
-    assert (sup.w, sub.w) == (258, 258)
-    assert sup.items == [("path", num.path("zerosuperior"))]
-    assert sub.items == [("path", num.path("zeroinferior"))]
-    assert "scale(" not in render("x^0 + a_0 + 10", num)         # 実グリフ置換のまま無縮小
-    # 0 を含む式だけ出力が変わり、含まない式は同一
-    assert render("10", FONT) != render("10", num)
+        assert num.glyph(c).items == [("path", num.path(g))]
+    for c in "1a⁵₅OÅ":
+        assert num.glyph(c).w == FONT.glyph(c).w
+        assert num.glyph(c).items == FONT.glyph(c).items
+    assert num.kern == FONT.kern
+    assert (num.rule, num.axis) == (FONT.rule, FONT.axis)
+    for expr, glyph in (("10", "zero"), ("x^0", "zerosuperior"),
+                        ("a_0", "zeroinferior")):
+        svg = render(expr, num)
+        assert f'<path d="{num.path(glyph)}"/>' in svg
+        assert "scale(" not in svg
     assert render("x^2 + a_1 = 15", FONT) == render("x^2 + a_1 = 15", num)
+
+
+def test_zero_numeral_custom_font() -> None:
+    with TemporaryDirectory() as temp:
+        custom_path = Path(temp) / "custom.otf"
+        mismatched_path = Path(temp) / "mismatched.otf"
+        with ttLib.TTFont(FONT_PATH) as custom:
+            addOpenTypeFeaturesFromString(
+                custom, "feature kern { pos zero one -90; } kern;"
+            )
+            custom.save(custom_path)
+            custom["head"].unitsPerEm = 2048
+            custom.save(mismatched_path)
+
+        standard = Font(custom_path)
+        numeral = Font(custom_path, zero="numeral")
+        assert standard.kern[("zero", "one")] == -90
+        assert numeral.kern == standard.kern
+        assert numeral.glyph("0").w == 456
+        assert Font(mismatched_path).upm == 2048
+        try:
+            Font(mismatched_path, zero="numeral")
+        except ValueError as exc:
+            assert "units per em" in str(exc)
+        else:
+            raise AssertionError("units per em が異なるフォントを受け付けた")
 
 
 def test_zero_style_invalid() -> None:

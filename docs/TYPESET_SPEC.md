@@ -197,14 +197,16 @@ lo : baseline = −S.d − LIMIT_GAP − lo.a
 | numeral 形 | `numeral` | `PenchantManufacture-zero-numeral.otf` | 456 / 258 / 258 |
 
 - バリアント OTF は本体と **cmap・GSUB・GPOS・name・win 帯が同一**で、違いは上表 3 グリフの輪郭と
-  advance だけ（グリフ名 `zero` `zerosuperior` `zeroinferior` も同じ）。そこで `Font._overlay_variants` は
-  グリフセット・`hmtx`・その 3 グリフに掛かる GPOS カーニングを**同名で差し替える**だけにしており、
-  `glyph` `bounds` `path`、§5 の上付き・下付きの実グリフ置換、`cuts` などは無変更で別字形になる。
+  横メトリクス（advance、左サイドベアリング）。`Font` は 3 字をコードポイントで対応付け、
+  アウトラインと `hmtx` を差し替える。GPOS カーニングは選択したフォントから読む。
+- `--font PATH` / `Font(path=…)` と併用する場合は、バリアント OTF と units per em が一致し、
+  `0` `⁰` `₀` がそれぞれ専用グリフに割り当てられている必要がある。条件を満たさない場合は
+  `ValueError`（CLI ではフォント指定のエラー）。
 - **3 字は常にまとめて切り換える。** `0` だけ numeral にすると `x^0` の `⁰` や `a_0` の `₀` が標準のまま
   残って字形が食い違うため、個別選択は設けない（本家の AiScript コンバーター「0 の字形」と同じ扱い）。
 - 対象は `Font` インスタンス単位（`lru_cache` は `self` を含むので標準と numeral のキャッシュは混ざらない）。
   式の中で `0` ごとに字形を混在させる記法は無い。
 - 縦位置・設計グリッド・`rule` / `axis` は不変（win 帯が同一で、`-` の字形も同じ）。advance が変わるぶん、
-  `0` を含む行だけ幅が変わる（`0` +1 / `⁰` +15 / `₀` +19 units）。`0` を含まない式の出力は標準と同一。
+  対象の数字を含む行だけ幅が変わる。同梱フォントでは `0` +1 / `⁰` +15 / `₀` +19 units。
 - 既定を `standard` にしたのは、本家の絵文字・AiScript コンバーター・CJK の等幅 OTF（`ss01`）がいずれも
   標準を既定にしているため。numeral を既定にしたい場合は `Font.__init__` / `--zero` の既定値を変える。

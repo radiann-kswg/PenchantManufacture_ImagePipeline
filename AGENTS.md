@@ -59,8 +59,8 @@ PenchantManufacture_ImagePipeline リポジトリ固有指示の **唯一の正�
 > 直接読む（`generate_roman.py` と同じ経路）。SVG ファイルの解析は行わない（[docs/HANDOFF_PLAN.md] §3）。
 >
 > **数字 `0` `⁰` `₀` の別字形**（絵文字の `n0n` `sup0n` `sub0n`）は `Font(zero="numeral")` / `--zero numeral` で使う。
-> 本家 `extract_glyphs.VARIANT_FONTS` を読み、バリアント OTF の同名グリフを重ねる（3 字はまとめて切り換え、
-> 既定は標準の字形。[docs/TYPESET_SPEC.md] §8）。別字形を増やすときは本家の表が正で、こちらは変更不要。
+> 本家 `extract_glyphs.VARIANT_FONTS` を読み、`0` `⁰` `₀` のアウトラインと横メトリクスを
+> まとめて切り換える。既定は標準の字形。フォント差し替えとの併用条件は [docs/TYPESET_SPEC.md] §8 を参照。
 
 **デカール PNG を素材にしてはならない。** デカールは 1 字ごとに外ハロー 10px ＋
 キーライン 6px ＋ `CROP_MARGIN` 13px を各辺に持つため、並べると字間にそれが二重に入り、

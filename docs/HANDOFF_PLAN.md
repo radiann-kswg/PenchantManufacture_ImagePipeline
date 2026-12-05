@@ -26,7 +26,7 @@
 | 設計グリッド量子化・整数 px 出力 | ✅ | `--cell N` |
 | クレジット埋め込み | ✅ | PNG tEXt / SVG `<desc>` |
 | 数字 `0` `⁰` `₀` の別字形 | ✅ | `Font(zero="numeral")` / `--zero numeral`。3 字まとめて切り換え、既定は標準（[TYPESET_SPEC.md] §8） |
-| テスト | ✅ | `tests/test_typeset.py`（8 件） |
+| テスト | ✅ | `tests/test_typeset.py`（9 件） |
 | **TeX 記法互換** | ⚠️ | LaTeX ソースは**そのままでは通らない**。環境・`\sum_{i=1}^{n}` 記法・関数名・数式スタイル・アクセントが未対応。計画は [TEX_COMPAT_PLAN.md] |
 
 ---
