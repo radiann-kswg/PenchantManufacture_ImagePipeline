@@ -53,9 +53,14 @@ PenchantManufacture_ImagePipeline リポジトリ固有指示の **唯一の正�
 | `basis/src/glyphs/char_*.svg`（アウトライン化済みパス・409字＋数字 `0` `⁰` `₀` の別字形 3 点） | `basis/dist/glyphs_decal/{variant}/*.png` |
 | `basis/src/glyphs_roman/roman_*.svg`（合成ローマ数字ソース・54点） | `basis/dist/glyphs_decal_square/{variant}/*.png` |
 | `basis/assets/fonts/PenchantManufacture.otf`（advance・GPOS カーニング・OS/2 win 帯） | `basis/dist/glyphs_roman/`, `basis/dist/glyphs_spacer/` |
+| `basis/assets/fonts/PenchantManufacture-zero-numeral.otf`（`--zero numeral` のときだけ。`0` `⁰` `₀` の別字形） | |
 
 > 実装（`scripts/typeset.py`）は `src/glyphs/*.svg` と同一のアウトラインを OTF から `SVGPathPen` で
 > 直接読む（`generate_roman.py` と同じ経路）。SVG ファイルの解析は行わない（[docs/HANDOFF_PLAN.md] §3）。
+>
+> **数字 `0` `⁰` `₀` の別字形**（絵文字の `n0n` `sup0n` `sub0n`）は `Font(zero="numeral")` / `--zero numeral` で使う。
+> 本家 `extract_glyphs.VARIANT_FONTS` を読み、バリアント OTF の同名グリフを重ねる（3 字はまとめて切り換え、
+> 既定は標準の字形。[docs/TYPESET_SPEC.md] §8）。別字形を増やすときは本家の表が正で、こちらは変更不要。
 
 **デカール PNG を素材にしてはならない。** デカールは 1 字ごとに外ハロー 10px ＋
 キーライン 6px ＋ `CROP_MARGIN` 13px を各辺に持つため、並べると字間にそれが二重に入り、
@@ -116,7 +121,7 @@ PenchantManufacture_ImagePipeline/
 ├── .gitmodules              ← basis → radiann-kswg/PenchantManufacture_ImageAssets (main)
 ├── basis/                   ← 【サブモジュール】PenchantManufacture_ImageAssets（読み取り専用）
 ├── scripts/
-│   ├── typeset.py           ← 組版本体（TeX 風の式 → SVG/PNG）。CLI 兼ライブラリ
+│   ├── typeset.py           ← 組版本体（TeX 風の式 → SVG/PNG）。CLI 兼ライブラリ。`--zero` で 0 の字形を選ぶ
 │   └── build_previews.py    ← README 掲載プレビュー（docs/previews/）の再生成
 ├── tests/test_typeset.py    ← 最小セルフチェック
 ├── docs/

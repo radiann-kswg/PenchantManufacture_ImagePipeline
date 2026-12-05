@@ -25,12 +25,14 @@
     python scripts/typeset.py "\\frac{a+b}{2} = x^2" -o out.png
     python scripts/typeset.py "X \\div 23 = 10" -o q.png --cell 4 --bg white
     python scripts/typeset.py "\\sqrt{x^2+y^2}" -o out.svg
+    python scripts/typeset.py "x^0 + a_0 = 10" -o zero.png --zero numeral   # 0 ⁰ ₀ を numeral 形で
 """
 from __future__ import annotations
 
 import math
 import re
 import sys
+from collections import ChainMap
 from dataclasses import dataclass, field
 from functools import lru_cache
 from io import BytesIO
@@ -49,10 +51,16 @@ from fontTools.pens.svgPathPen import SVGPathPen
 ROOT = Path(__file__).resolve().parent.parent
 BASIS = ROOT / "basis"
 sys.path.insert(0, str(BASIS / "scripts"))
+from extract_glyphs import VARIANT_FONTS  # noqa: E402  本家の別字形の表（SSOT）
 from generate_roman import load_kern_pairs  # noqa: E402  本家のカーニング読み取りを共用
 
 FONT_PATH = BASIS / "assets" / "fonts" / "PenchantManufacture.otf"
 CREDIT = "PenchantManufacture by RadianN_kswg / ラジアン（柏木主税） / CC BY 4.0"
+
+# 数字 ``0`` ``⁰`` ``₀`` の字形。``numeral`` は斜線が縁から離れて浮く別字形
+# （本家の絵文字では ``n0n`` ``sup0n`` ``sub0n``）。既定は本家と同じ標準の字形。
+# 3 字は常にまとめて切り換える（``0`` だけ numeral だと ``x^0`` の ``⁰`` と字形が食い違うため）。
+ZERO_STYLES = ("standard", "numeral")
 
 # ── 設計グリッド ──
 # PenchantManufacture の字面は 28×40 セルのグリッドに量子化して設計されている
@@ -157,16 +165,55 @@ def hshift(box: Box, dx: float) -> Box:
 class Font:
     """PenchantManufacture の実メトリクス・アウトライン・カーニングの読み取り口。"""
 
-    def __init__(self, path: Path = FONT_PATH) -> None:
+    def __init__(self, path: Path = FONT_PATH, zero: str = "standard") -> None:
+        """フォントを読む。``zero`` は数字 ``0`` ``⁰`` ``₀`` の字形（``ZERO_STYLES``）。"""
+        if zero not in ZERO_STYLES:
+            raise ValueError(f"未知の 0 の字形: {zero!r}（{' / '.join(ZERO_STYLES)}）")
+        self.zero = zero
         self.tt = ttLib.TTFont(str(path))
         self.cmap = self.tt.getBestCmap()
         self.gs = self.tt.getGlyphSet()
-        self.hmtx = self.tt["hmtx"].metrics
+        self.hmtx = dict(self.tt["hmtx"].metrics)
         self.kern = load_kern_pairs(self.tt)
         self.upm: int = self.tt["head"].unitsPerEm
+        if zero != "standard":
+            self._overlay_variants(zero)
         hy = self.bounds(self.name("-"))
         self.rule = q(hy[3] - hy[1])              # 分数バー等の線幅 = hyphen のステム幅（6 セル）
         self.axis = q((hy[1] + hy[3]) / 2)        # 数式軸 = hyphen のインク中心（17 セル）
+
+    def _overlay_variants(self, variant: str) -> None:
+        """本家 ``VARIANT_FONTS`` の別字形 ``variant`` を、本体の同名グリフへ重ねる。
+
+        バリアント OTF は cmap・GSUB・GPOS・win 帯が本体と同一で、差は該当グリフの輪郭と
+        advance だけ（グリフ名も同じ）。グリフセット・hmtx・カーニングをその名前で差し替えれば、
+        以降の ``glyph`` / ``bounds`` / ``path`` と上付き・下付きの実グリフ置換は無変更で別字形になる。
+        """
+        targets: dict[Path, list[int]] = {}
+        for vpath, cp, vname in VARIANT_FONTS:
+            if vname == variant:
+                targets.setdefault(Path(vpath), []).append(cp)
+        if not targets:
+            raise ValueError(f"本家に別字形 {variant!r} の定義がありません（VARIANT_FONTS）")
+        glyphs: dict = {}
+        for vpath, cps in targets.items():
+            if not vpath.exists():
+                raise FileNotFoundError(f"別字形のフォントが見つかりません: {vpath}（basis/ を更新してください）")
+            vtt = ttLib.TTFont(str(vpath))
+            vcmap, vgs, vhmtx = vtt.getBestCmap(), vtt.getGlyphSet(), vtt["hmtx"].metrics
+            names: set[str] = set()
+            for cp in cps:
+                g = self.cmap.get(cp)
+                if g is None or vcmap.get(cp) != g:
+                    raise ValueError(f"U+{cp:04X}: 別字形のグリフ名が本体と一致しません"
+                                     f"（本体 {g!r} / 別字形 {vcmap.get(cp)!r}）")
+                names.add(g)
+                glyphs[g] = vgs[g]
+                self.hmtx[g] = vhmtx[g]
+            # そのグリフに掛かるカーニングは別字形側の GPOS を正とする
+            self.kern = {k: v for k, v in self.kern.items() if not names & set(k)}
+            self.kern.update({k: v for k, v in load_kern_pairs(vtt).items() if names & set(k)})
+        self.gs = ChainMap(glyphs, self.gs)
 
     def has(self, ch: str) -> bool:
         return ord(FALLBACK.get(ch, ch)) in self.cmap
@@ -616,9 +663,12 @@ def render(src: str, font: Font | None = None, cell: int = 3, color: str = "#000
 @click.option("--color", default="#000000", show_default=True)
 @click.option("--bg", default=None, help="背景色（未指定なら透過）")
 @click.option("--font", "font_path", default=str(FONT_PATH), show_default=True)
-def main(expr: str, out: Path, cell: int, color: str, bg: str | None, font_path: str) -> None:
+@click.option("--zero", type=click.Choice(ZERO_STYLES), default="standard", show_default=True,
+              help="数字 0 ⁰ ₀ の字形。numeral = 斜線が縁から離れた別字形（3 字まとめて切り換え）")
+def main(expr: str, out: Path, cell: int, color: str, bg: str | None, font_path: str,
+         zero: str) -> None:
     """TeX 風の式 EXPR を PenchantManufacture で組版し画像にします。"""
-    svg = render(expr, Font(Path(font_path)), cell, color, bg)
+    svg = render(expr, Font(Path(font_path), zero), cell, color, bg)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.suffix.lower() == ".svg":
         out.write_text(svg, encoding="utf-8")

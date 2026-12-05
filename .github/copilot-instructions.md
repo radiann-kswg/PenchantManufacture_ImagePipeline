@@ -14,6 +14,7 @@ PenchantManufacture フォントのグリフから、**複数行にまたがる�
 ## 入力の契約（最重要）
 
 - 使うのは **`basis/src/glyphs/` の SVG ＋ `basis/assets/fonts/PenchantManufacture.otf` の実メトリクス**。
+- 数字 `0` `⁰` `₀` の別字形（numeral 形）は `--zero numeral` のときだけ `basis/assets/fonts/PenchantManufacture-zero-numeral.otf` から読む（3 字まとめて切り換え、既定は標準）。
 - **`basis/dist/` のデカール PNG を組版素材にしない。** 1 字ごとに外ハロー 10px ＋
   キーライン 6px ＋ CROP_MARGIN 13px を持つため字間が二重になり、実メトリクスも覆い隠される。
 - デカールの質感は**組版後の合成パスに** `basis/scripts/generate_decal.py` の SDF 実装を適用して与える。

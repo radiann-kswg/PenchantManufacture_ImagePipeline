@@ -1,7 +1,8 @@
 # 引継ぎ資料（HANDOFF_PLAN）— 未対応タスクと本家連動
 
-> 状態: v0.2（2026-09-10）。`basis/` 参照 `62779c1`（2026-11-16 更新。PenchantManufacture **v4.0-release**
-> ＋ 数字 `0` `⁰` `₀` の別字形。本体 OTF は `4b2b6ab` と同一）。
+> 状態: v0.3（2026-12-05）。`basis/` 参照 `62779c1`（2026-11-16 更新。PenchantManufacture **v4.0-release**
+> ＋ 数字 `0` `⁰` `₀` の別字形。本体 OTF は `4b2b6ab` と同一）。数字 `0` `⁰` `₀` の別字形は
+> `--zero numeral` で組めるようになった（[TYPESET_SPEC.md] §8）。
 > **TeX 互換化のロードマップは [TEX_COMPAT_PLAN.md] へ分離した**（本書は本家連動と、
 > TeX 互換に属さない未対応タスク・決定事項を扱う）。
 > 本家（`basis/`）側の予定は `basis/docs/GLYPH_EXTENSION_PLAN.md` §6 を正とし、本書はそれに
@@ -24,7 +25,8 @@
 | 複数行 `\\` | ✅ | 中央揃えのみ |
 | 設計グリッド量子化・整数 px 出力 | ✅ | `--cell N` |
 | クレジット埋め込み | ✅ | PNG tEXt / SVG `<desc>` |
-| テスト | ✅ | `tests/test_typeset.py`（6 件） |
+| 数字 `0` `⁰` `₀` の別字形 | ✅ | `Font(zero="numeral")` / `--zero numeral`。3 字まとめて切り換え、既定は標準（[TYPESET_SPEC.md] §8） |
+| テスト | ✅ | `tests/test_typeset.py`（8 件） |
 | **TeX 記法互換** | ⚠️ | LaTeX ソースは**そのままでは通らない**。環境・`\sum_{i=1}^{n}` 記法・関数名・数式スタイル・アクセントが未対応。計画は [TEX_COMPAT_PLAN.md] |
 
 ---
@@ -45,7 +47,7 @@
 | U8 | **B8 山括弧** ⟨ ⟩ « » ‹ › | P4f | `\langle \rangle` を `\left \right` の対象に追加。`cuts()` が垂直ステム区間を見つけられない（山形は全域斜め）ため、**山括弧だけは延長片方式が使えない**。`(` と同様に扱えない場合は「伸長しない」か「上下端分割＋斜め延長」を要設計 | `Font.delim` |
 | U9 | **P7b ギリシャアクセント 20 字**（OTF のみ） | §4Y | `COMMANDS` へ `\acute{α}` 相当は不要、文字直接入力で使える。対応表不要 | — |
 | U10 | 下付き小文字（ᵢ ⱼ ₖ ₐ ₑ …）は本家に**予定なし** | — | 50% 縮小代替のまま（ステム 3 セル相当）。本家へ作字を依頼するなら U+1D62 ᵢ / U+2C7C ⱼ / U+2096 ₖ / U+2090 ₐ / U+2091 ₑ / U+2092 ₒ / U+2093 ₓ / U+1D65 ᵥ が数式頻出。収録されたら `SUB` 表に追記するだけで置換される | `SUB` |
-| U11 | 本家がフォントを更新（v4.x）したとき | — | `U = 660/40`・`rule`・`axis`・上下付きの帯（28–48 / −12–8 セル）は**実測値**。`tests/test_typeset.py` が通るか確認し、`TYPESET_SPEC.md` §2 の表を再実測して更新。**v4.0-release（`4b2b6ab`）で実施済み（2026-09-10）**: 実測値に変化なし、テスト 6/6 通過、`docs/previews/` はバイト一致で再生成不要。**`29dfeb2`・`62779c1`（2026-11-16）**: 本家が数字 `0` と上付き `⁰`・下付き `₀` の別字形（別 OTF `PenchantManufacture-zero-numeral.otf`）を追加。本体 OTF は不変で、テスト 6/6 通過、`docs/previews/` は画素一致で再生成不要。別字形は `typeset.py` の入力（本体 OTF）に含まれない | `TYPESET_SPEC.md` |
+| U11 | 本家がフォントを更新（v4.x）したとき | — | `U = 660/40`・`rule`・`axis`・上下付きの帯（28–48 / −12–8 セル）は**実測値**。`tests/test_typeset.py` が通るか確認し、`TYPESET_SPEC.md` §2 の表を再実測して更新。**v4.0-release（`4b2b6ab`）で実施済み（2026-09-10）**: 実測値に変化なし、テスト 6/6 通過、`docs/previews/` はバイト一致で再生成不要。**`29dfeb2`・`62779c1`（2026-11-16）**: 本家が数字 `0` と上付き `⁰`・下付き `₀` の別字形（別 OTF `PenchantManufacture-zero-numeral.otf`）を追加。本体 OTF は不変で、テスト 6/6 通過、`docs/previews/` は画素一致で再生成不要。当時は別字形が `typeset.py` の入力（本体 OTF）に含まれなかったが、**2026-12-05 に `--zero numeral` で対応**（バリアント OTF の同名グリフを重ねる。テスト 8/8、既存プレビューは無変更、`zero_standard.png` `zero_numeral.png` を追加） | `TYPESET_SPEC.md` |
 
 サブモジュール更新手順（[AGENTS.md]）:
 
@@ -101,6 +103,7 @@ git add basis docs/previews && git commit -m "chore(basis): bump to <sha>"
 | 上引数＝下付き字、下引数＝上付き字 | 本家 `FUTURE_PLAN_20260827.md` §3-3 | 本家 docs/.private |
 | 分数バー・上線の太さ = hyphen のステム幅 | 「フォントに無い図形は線幅を字形のステム幅に合わせて実測」 | [AGENTS.md]「メトリクスの読み方」 |
 | `∑` と `Σ` は別字。`\sum` は C2 収録まで ValueError | 本家 SPEC の方針（Σ で代替しない） | `basis/docs/GLYPH_EXTENSION_PLAN.md` §4 C2 注 |
+| 数字 0 の numeral 形は `--zero numeral` で選ぶ。`0` `⁰` `₀` はまとめて切り換え、既定は標準 | 本家の絵文字・AiScript・CJK `ss01` がいずれも標準を既定にし、numeral は選択式。`0` だけ切り換えると `x^0` の `⁰` が食い違う | 2026-11-16 作者決定（別字形は v4.0-release のバリアント）／2026-12-05 実装 |
 
 ---
 
@@ -117,3 +120,4 @@ git add basis docs/previews && git commit -m "chore(basis): bump to <sha>"
 [AGENTS.md]: ../AGENTS.md
 [GLYPH_EXTENSION_PLAN.md]: ../basis/docs/GLYPH_EXTENSION_PLAN.md
 [TEX_COMPAT_PLAN.md]: TEX_COMPAT_PLAN.md
+[TYPESET_SPEC.md]: TYPESET_SPEC.md

@@ -36,6 +36,7 @@ Python 3.11+ / fontTools / cairosvg / Pillow / numpy / scipy / click。
 python scripts/typeset.py "X \div 23 = 10" -o out.png --bg white
 python scripts/typeset.py "\frac{a+b}{2} = x^2 + y_1 \\ \sqrt{x^{2n}+1}" -o out.png --cell 4
 python scripts/typeset.py "\left[ \matrix{a & b \\ c & d} \right]" -o out.svg
+python scripts/typeset.py "a_0 x^0 + 100 = 10" -o out.png --zero numeral   # 0 ⁰ ₀ を別字形で
 python scripts/build_previews.py            # README 用プレビューを再生成
 ```
 
@@ -46,6 +47,7 @@ python scripts/build_previews.py            # README 用プレビューを再生
 | `--bg COLOR` | 透過 | 背景色 |
 | `--color COLOR` | `#000000` | 字色 |
 | `--font PATH` | `basis/assets/fonts/PenchantManufacture.otf` | フォント差し替え |
+| `--zero STYLE` | `standard` | 数字 `0` `⁰` `₀` の字形。`numeral` で斜線が縁から離れた別字形（下記） |
 
 Python からは `from typeset import Font, render, to_png`:
 
@@ -53,7 +55,28 @@ Python からは `from typeset import Font, render, to_png`:
 font = Font()
 svg = render(r"\frac{1}{2}", font, cell=3, bg="white")   # SVG 文字列
 png = to_png(svg)                                          # PNG バイト列（クレジット付き）
+
+numeral = Font(zero="numeral")                              # 0 ⁰ ₀ を numeral 形にしたフォント
+svg = render(r"a_0 x^0 + 100", numeral, cell=3)
 ```
+
+### 数字 `0` `⁰` `₀` の字形（`--zero`）
+
+本家は数字の 0 に 2 つの字形を持ちます（v4.0-release のバリアント）。
+
+| 値 | 字形 | 本家の絵文字 |
+| --- | --- | --- |
+| `standard`（既定） | 斜線が縁につながる。英大文字 `O` と明確に区別できる | `n0` `sup0` `sub0` |
+| `numeral` | 斜線が縁から離れて浮く。`O` との見分けを比較的重視しない場面向け | `n0n` `sup0n` `sub0n` |
+
+`numeral` を選ぶと、`0` と上付き `⁰`・下付き `₀`（`x^0` `a_0` `2^{10}` などの実グリフ置換）を**まとめて**
+`basis/assets/fonts/PenchantManufacture-zero-numeral.otf` の字形に切り換えます（`0` だけ切り換えて
+`x^0` の `⁰` が標準のまま残る食い違いを避けるため、個別には選べません）。`0` 以外の字・カーニング・
+設計グリッドは変わらず、advance だけが `0` 455→456 / `⁰` 243→258 / `₀` 239→258 units になります。
+
+| 標準（`standard`） | `numeral` |
+| --- | --- |
+| ![](docs/previews/zero_standard.png) | ![](docs/previews/zero_numeral.png) |
 
 ---
 
@@ -89,7 +112,8 @@ TeX 風の最小サブセットです。空白は無視され、二項演算子�
 詳細は [docs/TYPESET_SPEC.md](docs/TYPESET_SPEC.md)。
 
 1. **入力は `basis/` の実メトリクスのみ。** advance・GPOS カーニング・インク境界・アウトラインを
-   `PenchantManufacture.otf` から読む。デカール PNG（`basis/dist/`）は素材にしない。
+   `PenchantManufacture.otf`（`--zero numeral` のときは数字 0 の別字形だけ `PenchantManufacture-zero-numeral.otf`）
+   から読む。デカール PNG（`basis/dist/`）は素材にしない。
 2. **縦位置はフォントのまま。** ベースラインを組版側で動かさない。
 3. **設計グリッドに量子化。** 字面は 28×40 セル（1 セル = 16.5 units、cap height = 40 セル、
    ステム = 6 セル）で設計されているため、間隔・段組み・延長片・行列列幅・余白をすべてセル整数倍にし、
