@@ -20,6 +20,7 @@
 | インク境界 | `BoundsPen` |
 | アウトライン | `SVGPathPen`（SVG path）、`RecordingPen`（断面計算） |
 | ステム幅・数式軸 | hyphen `-` のインク実測（§2） |
+| 数字 `0` `⁰` `₀` の別字形（`--zero numeral` のときだけ） | `basis/assets/fonts/PenchantManufacture-zero-numeral.otf`（§8） |
 
 使わないもの: `basis/dist/` のデカール PNG、OS/2 win 帯によるフレーム（絵文字用の枠であり、
 多段組版ではインク境界で積む）。
@@ -161,6 +162,8 @@ lo : baseline = −S.d − LIMIT_GAP − lo.a
 本家に実グリフが増えたら表へ 1 行足すだけで置換に切り替わる。縮小するとステムは 3 セル相当になる
 （本家の上付き字は 6 セルのまま設計されている）。
 
+`⁰` `₀` の実グリフは §8 の字形選択に従う（`--zero numeral` なら別字形の `⁰` `₀`）。
+
 ---
 
 ## 6. 出力
@@ -178,3 +181,32 @@ lo : baseline = −S.d − LIMIT_GAP − lo.a
 - 未対応コマンド・括弧不整合・`^`/`_` の位置不正 → `ValueError`。
 - 延長片の断面が取れない（切断位置にインクが無い） → `ValueError`（`cuts` が垂直ステム区間を選ぶため
   通常は起きない）。
+
+---
+
+## 8. 別字形（数字 `0` `⁰` `₀` の numeral 形）
+
+本家は同じコードポイントに字形を 2 つ持たせたい字を、**字形だけを差し替えたバリアント OTF**
+（`basis/assets/fonts/PenchantManufacture-zero-numeral.otf`）で同梱している。対象は本家
+`basis/scripts/extract_glyphs.py::VARIANT_FONTS` の `numeral` 3 字（`0` U+0030・`⁰` U+2070・`₀` U+2080）。
+絵文字ではそれぞれ `n0n` `sup0n` `sub0n`。
+
+| 字形 | `Font(zero=…)` / `--zero` | 抽出元 | advance（`0` / `⁰` / `₀`） |
+| --- | --- | --- | --- |
+| 標準（既定） | `standard` | `PenchantManufacture.otf` | 455 / 243 / 239 |
+| numeral 形 | `numeral` | `PenchantManufacture-zero-numeral.otf` | 456 / 258 / 258 |
+
+- バリアント OTF は本体と **cmap・GSUB・GPOS・name・win 帯が同一**で、違いは上表 3 グリフの輪郭と
+  横メトリクス（advance、左サイドベアリング）。`Font` は 3 字をコードポイントで対応付け、
+  アウトラインと `hmtx` を差し替える。GPOS カーニングは選択したフォントから読む。
+- `--font PATH` / `Font(path=…)` と併用する場合は、バリアント OTF と units per em が一致し、
+  `0` `⁰` `₀` がそれぞれ専用グリフに割り当てられている必要がある。条件を満たさない場合は
+  `ValueError`（CLI ではフォント指定のエラー）。
+- **3 字は常にまとめて切り換える。** `0` だけ numeral にすると `x^0` の `⁰` や `a_0` の `₀` が標準のまま
+  残って字形が食い違うため、個別選択は設けない（本家の AiScript コンバーター「0 の字形」と同じ扱い）。
+- 対象は `Font` インスタンス単位（`lru_cache` は `self` を含むので標準と numeral のキャッシュは混ざらない）。
+  式の中で `0` ごとに字形を混在させる記法は無い。
+- 縦位置・設計グリッド・`rule` / `axis` は不変（win 帯が同一で、`-` の字形も同じ）。advance が変わるぶん、
+  対象の数字を含む行だけ幅が変わる。同梱フォントでは `0` +1 / `⁰` +15 / `₀` +19 units。
+- 既定を `standard` にしたのは、本家の絵文字・AiScript コンバーター・CJK の等幅 OTF（`ss01`）がいずれも
+  標準を既定にしているため。numeral を既定にしたい場合は `Font.__init__` / `--zero` の既定値を変える。

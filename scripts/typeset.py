@@ -25,12 +25,14 @@
     python scripts/typeset.py "\\frac{a+b}{2} = x^2" -o out.png
     python scripts/typeset.py "X \\div 23 = 10" -o q.png --cell 4 --bg white
     python scripts/typeset.py "\\sqrt{x^2+y^2}" -o out.svg
+    python scripts/typeset.py "x^0 + a_0 = 10" -o zero.png --zero numeral
 """
 from __future__ import annotations
 
 import math
 import re
 import sys
+from collections import ChainMap, Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
 from io import BytesIO
@@ -53,6 +55,12 @@ from generate_roman import load_kern_pairs  # noqa: E402  本家のカーニン�
 
 FONT_PATH = BASIS / "assets" / "fonts" / "PenchantManufacture.otf"
 CREDIT = "PenchantManufacture by RadianN_kswg / ラジアン（柏木主税） / CC BY 4.0"
+
+# 数字 ``0`` ``⁰`` ``₀`` の字形。``numeral`` は斜線が縁から離れて浮く別字形
+# （本家の絵文字では ``n0n`` ``sup0n`` ``sub0n``）。既定は本家と同じ標準の字形。
+# 3 字は常にまとめて切り換える（``0`` だけ numeral だと ``x^0`` の ``⁰`` と字形が食い違うため）。
+ZERO_STYLES = ("standard", "numeral")
+ZERO_CODEPOINTS = frozenset(map(ord, "0⁰₀"))
 
 # ── 設計グリッド ──
 # PenchantManufacture の字面は 28×40 セルのグリッドに量子化して設計されている
@@ -157,16 +165,76 @@ def hshift(box: Box, dx: float) -> Box:
 class Font:
     """PenchantManufacture の実メトリクス・アウトライン・カーニングの読み取り口。"""
 
-    def __init__(self, path: Path = FONT_PATH) -> None:
+    def __init__(self, path: Path = FONT_PATH, zero: str = "standard") -> None:
+        """組版に使用するフォントを読む。
+
+        Args:
+            path: アウトライン・メトリクス・カーニングの抽出元。
+            zero: ``numeral`` なら本家の別字形 OTF から ``0⁰₀`` を重ねる。
+
+        Raises:
+            ValueError: 未知の字形、対応する別字形の定義不足、または
+                指定フォントと別字形の units per em や文字割り当てが不適合。
+            FileNotFoundError: フォントファイルが見つからない。
+        """
+        if zero not in ZERO_STYLES:
+            styles = " / ".join(ZERO_STYLES)
+            raise ValueError(f"未知の 0 の字形: {zero!r}（{styles}）")
+        self.zero = zero
         self.tt = ttLib.TTFont(str(path))
         self.cmap = self.tt.getBestCmap()
         self.gs = self.tt.getGlyphSet()
-        self.hmtx = self.tt["hmtx"].metrics
+        self.hmtx = dict(self.tt["hmtx"].metrics)
         self.kern = load_kern_pairs(self.tt)
         self.upm: int = self.tt["head"].unitsPerEm
+        if zero == "numeral":
+            self._overlay_numeral_zeros()
         hy = self.bounds(self.name("-"))
         self.rule = q(hy[3] - hy[1])              # 分数バー等の線幅 = hyphen のステム幅（6 セル）
         self.axis = q((hy[1] + hy[3]) / 2)        # 数式軸 = hyphen のインク中心（17 セル）
+
+    def _overlay_numeral_zeros(self) -> None:
+        """数字のゼロ 3 字の輪郭と横メトリクスを重ねる。"""
+        from extract_glyphs import VARIANT_FONTS
+
+        targets: dict[Path, list[int]] = {}
+        for variant_path, codepoint, style in VARIANT_FONTS:
+            if style == "numeral" and codepoint in ZERO_CODEPOINTS:
+                targets.setdefault(variant_path, []).append(codepoint)
+        if {cp for cps in targets.values() for cp in cps} != ZERO_CODEPOINTS:
+            raise ValueError("本家に 0 ⁰ ₀ の numeral 形の定義が揃っていません")
+
+        glyphs = {}
+        glyph_counts = Counter(self.cmap.values())
+        for variant_path, codepoints in targets.items():
+            if not variant_path.is_file():
+                raise FileNotFoundError(
+                    f"別字形フォントが見つかりません: {variant_path}"
+                )
+            variant = ttLib.TTFont(variant_path)
+            variant_upm = variant["head"].unitsPerEm
+            if self.upm != variant_upm:
+                raise ValueError(
+                    f"units per em が別字形フォントと一致しません"
+                    f"（指定: {self.upm} / 別字形: {variant_upm}）"
+                )
+            variant_cmap = variant.getBestCmap()
+            variant_glyphs = variant.getGlyphSet()
+            variant_metrics = variant["hmtx"].metrics
+            for codepoint in codepoints:
+                name = self.cmap.get(codepoint)
+                alternate = variant_cmap.get(codepoint)
+                if name is None or glyph_counts[name] != 1:
+                    raise ValueError(
+                        f"U+{codepoint:04X}: 指定フォントに専用グリフがありません"
+                    )
+                if alternate is None:
+                    raise ValueError(
+                        f"U+{codepoint:04X}: 別字形フォントにグリフがありません"
+                    )
+                glyphs[name] = variant_glyphs[alternate]
+                self.hmtx[name] = variant_metrics[alternate]
+        self.gs = ChainMap(glyphs, self.gs)
 
     def has(self, ch: str) -> bool:
         return ord(FALLBACK.get(ch, ch)) in self.cmap
@@ -616,9 +684,20 @@ def render(src: str, font: Font | None = None, cell: int = 3, color: str = "#000
 @click.option("--color", default="#000000", show_default=True)
 @click.option("--bg", default=None, help="背景色（未指定なら透過）")
 @click.option("--font", "font_path", default=str(FONT_PATH), show_default=True)
-def main(expr: str, out: Path, cell: int, color: str, bg: str | None, font_path: str) -> None:
+@click.option(
+    "--zero", type=click.Choice(ZERO_STYLES), default="standard",
+    show_default=True, help="数字 0 ⁰ ₀ の字形。numeral で 3 字を一括切り替え",
+)
+def main(
+    expr: str, out: Path, cell: int, color: str, bg: str | None,
+    font_path: str, zero: str,
+) -> None:
     """TeX 風の式 EXPR を PenchantManufacture で組版し画像にします。"""
-    svg = render(expr, Font(Path(font_path)), cell, color, bg)
+    try:
+        font = Font(Path(font_path), zero)
+    except ValueError as exc:
+        raise click.BadParameter(str(exc), param_hint="--font") from exc
+    svg = render(expr, font, cell, color, bg)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.suffix.lower() == ".svg":
         out.write_text(svg, encoding="utf-8")
